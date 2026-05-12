@@ -1,108 +1,139 @@
-# AI Engineering Take-Home: Portfolio Analytics Agent
+# Portfolio Analytics Agent
+**PL Capital · AI Engineer Take-Home Assignment**
+
+---
 
 ## Overview
 
-Build a simple AI agent that can answer questions about portfolio data. The agent should be able to understand natural language questions and either query a database or calculate basic portfolio metrics.
+A command-line (+ optional Streamlit UI) AI agent that answers natural language questions
+about portfolio data by routing to one of two specialized tools:
 
-## What You'll Build
+| Tool | Purpose |
+|------|---------|
+| **SQL Tool** | Converts questions to SQL using Gemini, executes on SQLite |
+| **Exposure Calculator** | Computes sector-wise % exposure for a portfolio (equities only) |
 
-1. **SQL Query Tool**: Convert questions like "How many portfolios do we have?" into SQL queries.
-2. **Exposure Calculator Tool**: Given a portfolio, calculate sector exposures. You will need to combine weights of each holding in a portfolio with the respective sector of that security, so that given a portfolio your calculator can output percentage exposures to each sector. Ignore bond holdings for this calculation, only consider the equities in the portfolio.
-3. **Portfolio Agent**: A command-line agent that can choose one of the above tools to answer a user query.
-4. **Agent Evaluator**: A command-line script that uses the given ground truth dataset, runs each question through the agent, and confirms whether the generated response matches the expected true answer.
+---
 
-## Provided Materials
-✅ **Sample data** - CSV files with portfolio related information under `data/`  
-✅ **Database schema** - See `database_schema.sql`  
-✅ **Suggested libraries** - see `requirements.txt`   
-✅ **Ground Truth Dataset** - see `ground_truth_dataset.json` 
+## Architecture
 
-## Getting Started
+```
+User Question
+     │
+     ▼
+PortfolioAgent  ──── Gemini Router (decides tool)
+     │
+     ├──► SQLTool
+     │       ├── Gemini → generates SQL
+     │       ├── Safety validator (SELECT only)
+     │       └── SQLite execute → format results
+     │
+     └──► ExposureCalculatorTool
+             ├── Resolve portfolio name
+             ├── Fetch equity holdings (bonds excluded)
+             ├── Compute sector market values
+             └── Return % breakdown
+```
 
-### Step 1: Environment Setup
+---
+
+## Project Structure
+
+```
+portfolio_agent/
+├── setup_database.py       # One-time DB setup from CSVs
+├── agent.py                # Main agent + CLI entry point
+├── evaluator.py            # Ground truth evaluation script
+├── app.py                  # Streamlit web UI
+├── tools/
+│   ├── sql_tool.py         # Text-to-SQL tool
+│   └── exposure_calculator.py  # Sector exposure tool
+├── data/                   # CSV source files
+├── database_schema.sql     # SQLite schema
+├── ground_truth_dataset.json
+├── requirements.txt
+└── .env                    # GEMINI_API_KEY goes here
+```
+
+---
+
+## Setup & Running
+
+### 1. Install dependencies
 ```bash
-# 1. Install dependencies
 pip install -r requirements.txt
-
-# 2. Get API key from Google AI Studio (https://ai.google.dev/gemini-api/docs)
-
-# 3. Create a script to load your in-memory DB with the provided schema & data
 ```
 
-### Step 2: Understand the Data
-- Explore the CSV files in the `data/` folder
-- Look at `database_schema.sql` to understand table relationships
-- Run a few test queries on the database
-- Understand the evaluation Q&A in the `ground_truth_dataset.json` file
+### 2. Set your Gemini API key
+Create a `.env` file:
+```
+GEMINI_API_KEY=your_key_here
+```
+Get your key free at: https://ai.google.dev/gemini-api/docs
 
-### Step 3: Build Your Agent
+### 3. Initialize the database
+```bash
+python setup_database.py
+```
+This creates `portfolio.db` from the CSV files.
 
-**Start Simple:**
-```python
-# Basic structure - build on this
-class PortfolioAgent:
-    def __init__(self):
-        self.db_connection = sqlite3.connect('portfolio_database.db')
-    
-    def answer_question(self, question):
-        # Your logic here
-        pass
+### 4. Run the agent (CLI)
+```bash
+# Interactive mode
+python agent.py
+
+# Single question mode
+python agent.py --question "How many portfolios do we have?"
+python agent.py -q "What are the sector exposures for the Tech Innovation Fund?"
 ```
 
-**Key Implementation Tips:**
-- Start with hardcoded SQL for a few questions to test your setup
-- Add Gemini API integration once basic structure works
-- Focus on getting a few questions working well before expanding
-- Test frequently with the evaluation questions
+### 5. Run the evaluator
+```bash
+# Standard evaluation
+python evaluator.py
 
-### Step 4: Evaluation
-Create a simple script to test your agent against the ground truth questions.
+# Verbose (shows agent answers)
+python evaluator.py --verbose
 
-## Technical Hints
-
-### Database Connection
-```python
-import sqlite3
-db_path = 'portfolio_database.db'
-conn = sqlite3.connect(db_path)
+# Save results to JSON
+python evaluator.py --output results.json
 ```
 
-### Gemini API Usage
-```python
-import google.generativeai as genai
-genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
-model = genai.GenerativeModel('gemini-pro')
+### 6. Run the Streamlit UI (optional)
+```bash
+streamlit run app.py
 ```
 
-## Common Pitfalls to Avoid
+---
 
-1. **Don't overthink the architecture** - Start simple and add complexity gradually
-2. **Test early and often** - Verify each piece works before moving on
-3. **Focus on accuracy first** - Get basic functionality working before optimizing
-4. **Handle errors gracefully** - Add try/catch blocks around database operations
-5. **Read the data first** - Understand the portfolio data structure before coding
+## Sample Questions
 
-## Optional Enhancements 
+**SQL Tool:**
+- "How many portfolios do we have in total?"
+- "What are the names of all active portfolios?"
+- "Which securities are in the Technology sector?"
+- "What is the total AUM for high risk portfolios?"
+- "Show me the top 5 holdings by cost basis in the Growth Equity Fund"
 
-- Use parameterized queries to prevent SQL injection (SQL Safety)
-- Validate queries before execution (SQL Safety)
-- Handle database errors gracefully (SQL Safety)
-- Add logging to track what your agent is doing
-- Add basic input validation and error messages
-- Implement caching for repeated queries
-- Provide a graphical interface via Streamlit
-- Leverage RAG or GraphRAG to find the right metadata related to the user question to be used in the context.
-- Convert the agent to a production ready REST API
-- Support concurrent query handling from multiple users
-- Improve evaluation to favor queries that are more performant (e.g. ones that have lower logical i/o)
-- Handle and evaluate hybrid questions that require both tools to be used together
+**Exposure Calculator:**
+- "What are the sector exposures for the Tech Innovation Fund?"
+- "Calculate sector breakdown for International Equity Fund"
 
-## Deliverables
+---
 
-1. **Working agent** that can answer questions via command line
-2. **Evaluation script** that tests against the ground truth questions
-3. **Brief documentation** explaining how to run your solution (can include design diagrams)
-4. **Clean code** with basic error handling
+## Design Decisions
 
+1. **Gemini 2.0 Flash** — used for both SQL generation and tool routing (fast + cost-efficient)
+2. **LLM-as-judge evaluation** — flexible evaluation that doesn't require exact string matching
+3. **Rule-based pre-checks** — saves API calls for simple pass/fail cases
+4. **Safety validation** — all SQL is checked for forbidden keywords before execution
+5. **Partial name matching** — exposure calculator handles "International Equity" → "International Equity Fund"
 
-Don't worry about perfect accuracy - focus on building something that works and shows good engineering practices!
+---
+
+## Evaluation Results
+
+Run `python evaluator.py` to see live results. Targets:
+- Easy questions: 100% accuracy
+- Medium questions: ~80-90% accuracy
+- Hard (CTE) questions: ~70-80% accuracy
